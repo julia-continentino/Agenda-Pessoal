@@ -359,7 +359,7 @@ img{max-width:100%}
 <body>
 <div id="login" class="login">
   <form class="box" id="login-form">
-    <div style="display:flex;align-items:center;gap:10px"><div class="brand-mark">JC</div><div><h1>Minhas Demandas</h1><div class="hint">Agenda e timesheet pessoal · v16</div></div></div>
+    <div style="display:flex;align-items:center;gap:10px"><div class="brand-mark">JC</div><div><h1>Minhas Demandas</h1><div class="hint">Agenda e timesheet pessoal · v17</div></div></div>
     <label class="f">E-mail<input type="email" id="lg-email" autocomplete="username" required></label>
     <label class="f">Senha<input type="password" id="lg-pass" autocomplete="current-password" minlength="6" required></label>
     <div class="msg" id="lg-msg" role="status"></div>
@@ -400,8 +400,10 @@ const CONFIGURADO = !firebaseConfig.apiKey.startsWith("COLE");
 let fdb=null, auth=null;
 if (CONFIGURADO) {
   const fbApp = initializeApp(firebaseConfig);
-  try { fdb = initializeFirestore(fbApp, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }
-  catch (e) { fdb = initializeFirestore(fbApp, {}); }
+  // Long polling: funciona em redes de empresa/proxy que travam a conexão em tempo real (WebChannel).
+  const opts = { experimentalForceLongPolling: true, useFetchStreams: false };
+  try { fdb = initializeFirestore(fbApp, { ...opts, localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }
+  catch (e) { fdb = initializeFirestore(fbApp, opts); }
   auth = getAuth(fbApp);
 }
 const ROOT = "usuarios";
@@ -607,7 +609,7 @@ async function wipeAll(){
 function subscribe(){
   unsubs.forEach(u=>u());unsubs=[];
   S.mode="db";S.loadedP=S.loadedA=false;S.projetos=[];S.ativs=[];S.solic=[];
-  const timer=setTimeout(()=>{if(!S.servidorOk){S.err="Ainda não consegui falar com o servidor. Seus dados NÃO foram apagados: eles aparecem assim que a conexão responder. Se estiver na rede do trabalho, ela pode estar bloqueando o Firebase.";render()}},10000);
+  const timer=setTimeout(()=>{if(!S.servidorOk){S.err="Ainda não consegui falar com o servidor. Seus dados NÃO foram apagados: eles aparecem assim que a conexão responder. Se estiver na rede do trabalho, ela pode estar bloqueando o Firebase.";S.loadedP=S.loadedA=true;render()}},10000);
   const onErrFor=nome=>e=>{const c=(e&&e.code)||"desconhecido";console.error("Firestore",nome,e);
     if(nome==="projetos"){clearTimeout(timer);S.loadedP=true}if(nome==="atividades")S.loadedA=true;
     S.err=(c==="permission-denied"?"Sem permissão para ler "+nome+". As regras do Firestore precisam ser as do arquivo firestore.rules (usuarios/{uid}/...).":
@@ -858,7 +860,7 @@ function viewProjetos(){
   h+='<section class="card"><div class="filters"><input type="search" id="f-q" placeholder="Buscar por projeto, cliente ou escopo" value="'+esc(f.q)+'" aria-label="Buscar">'+
     '<select id="f-scope" aria-label="Escopo"><option value="">Todos os escopos</option>'+SCOPES.map(s=>'<option value="'+esc(s.k)+'"'+(f.scope===s.k?" selected":"")+'>'+esc(s.label)+'</option>').join("")+'</select></div>';
   if(loading())h+='<div class="empty">Carregando seus projetos…</div>';
-  else if(!S.projetos.length)h+='<div class="empty"><b>Nenhum projeto nesta conta ('+esc(S.email||"")+')</b>Clique em “Novo projeto” ou <button class="link" data-act="seed">adicione os 4 projetos que já conversamos</button> (PPA Banco Uruguaio, N Sports, Cimed, NetSupport).</div>';
+  else if(!S.projetos.length)h+='<div class="empty"><b>'+(S.servidorOk?"Nenhum projeto nesta conta ("+esc(S.email||"")+")":"Sem conexão com o servidor: o que você criar fica salvo neste computador e sobe quando a conexão voltar")+'</b>Clique em “Novo projeto” ou <button class="link" data-act="seed">adicione os 4 projetos que já conversamos</button> (PPA Banco Uruguaio, N Sports, Cimed, NetSupport).</div>';
   else if(!open.length)h+='<div class="empty"><b>Nenhum projeto em andamento</b>Os concluídos estão em <a class="link" href="#finalizados">Finalizados</a>.</div>';
   else if(q||f.scope){
     const list=open.filter(p=>(!f.scope||p.escopos.includes(f.scope))&&(!q||(fullName(p)+" "+(p.cliente||"")+" "+(p.escopoDescricao||"")).toLowerCase().includes(q))).sort(byEnd);
