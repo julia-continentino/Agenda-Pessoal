@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <title>Minhas Demandas</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap"></noscript>
 <style>
 /* Layout: TaskFlow shell (dark slate sidebar + light working area), white cards, slate neutrals; scopes and LEAP progress carry the color. */
 :root{
@@ -359,7 +359,7 @@ img{max-width:100%}
 <body>
 <div id="login" class="login">
   <form class="box" id="login-form">
-    <div style="display:flex;align-items:center;gap:10px"><div class="brand-mark">JC</div><div><h1>Minhas Demandas</h1><div class="hint">Agenda e timesheet pessoal · v17</div></div></div>
+    <div style="display:flex;align-items:center;gap:10px"><div class="brand-mark">JC</div><div><h1>Minhas Demandas</h1><div class="hint">Agenda e timesheet pessoal · v18</div></div></div>
     <label class="f">E-mail<input type="email" id="lg-email" autocomplete="username" required></label>
     <label class="f">Senha<input type="password" id="lg-pass" autocomplete="current-password" minlength="6" required></label>
     <div class="msg" id="lg-msg" role="status"></div>
@@ -609,7 +609,7 @@ async function wipeAll(){
 function subscribe(){
   unsubs.forEach(u=>u());unsubs=[];
   S.mode="db";S.loadedP=S.loadedA=false;S.projetos=[];S.ativs=[];S.solic=[];
-  const timer=setTimeout(()=>{if(!S.servidorOk){S.err="Ainda não consegui falar com o servidor. Seus dados NÃO foram apagados: eles aparecem assim que a conexão responder. Se estiver na rede do trabalho, ela pode estar bloqueando o Firebase.";S.loadedP=S.loadedA=true;render()}},10000);
+  const timer=setTimeout(()=>{if(!S.servidorOk){S.err="Ainda não consegui falar com o servidor. Seus dados NÃO foram apagados: eles aparecem assim que a conexão responder. Se estiver na rede do trabalho, ela pode estar bloqueando o Firebase.";S.loadedP=S.loadedA=true;render()}},4000);
   const onErrFor=nome=>e=>{const c=(e&&e.code)||"desconhecido";console.error("Firestore",nome,e);
     if(nome==="projetos"){clearTimeout(timer);S.loadedP=true}if(nome==="atividades")S.loadedA=true;
     S.err=(c==="permission-denied"?"Sem permissão para ler "+nome+". As regras do Firestore precisam ser as do arquivo firestore.rules (usuarios/{uid}/...).":
