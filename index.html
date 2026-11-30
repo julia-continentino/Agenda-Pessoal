@@ -288,6 +288,8 @@ a.li:hover{background:var(--surface-2)}
 .seg button{border:0;background:var(--surface);padding:6px 12px;font-size:12.5px;font-weight:500;cursor:pointer;color:var(--muted)}
 .seg button.on{background:var(--btn);color:var(--btn-fg)}
 .hint{font-size:12px;color:var(--muted)}
+.mfoot{display:none}
+@media (max-width:760px){.mfoot{display:flex;flex-wrap:wrap;gap:14px;align-items:center;border-top:1px solid var(--border);padding:16px max(16px,env(safe-area-inset-right,0px)) 28px max(16px,env(safe-area-inset-left,0px));font-size:12.5px;color:var(--muted)}.mfoot #who-m{flex-basis:100%}}
 .wipe-link{background:none;border:0;padding:0;margin-top:10px;color:var(--side-fg);font-size:11px;cursor:pointer;text-decoration:underline;opacity:.75}
 .btn.danger:disabled{opacity:.45;cursor:not-allowed}
 .solform{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1.4fr);gap:8px;padding:14px 18px;border-bottom:1px solid var(--border);background:var(--surface-2);border-radius:12px 12px 0 0;align-items:end}
@@ -357,7 +359,7 @@ img{max-width:100%}
 <body>
 <div id="login" class="login">
   <form class="box" id="login-form">
-    <div style="display:flex;align-items:center;gap:10px"><div class="brand-mark">JC</div><div><h1>Minhas Demandas</h1><div class="hint">Agenda e timesheet pessoal · v15</div></div></div>
+    <div style="display:flex;align-items:center;gap:10px"><div class="brand-mark">JC</div><div><h1>Minhas Demandas</h1><div class="hint">Agenda e timesheet pessoal · v16</div></div></div>
     <label class="f">E-mail<input type="email" id="lg-email" autocomplete="username" required></label>
     <label class="f">Senha<input type="password" id="lg-pass" autocomplete="current-password" minlength="6" required></label>
     <div class="msg" id="lg-msg" role="status"></div>
@@ -375,6 +377,7 @@ img{max-width:100%}
     <nav class="mnav" id="mnav"></nav>
     <header class="topbar"><div class="crumbs" id="crumbs"></div><div class="today" id="today"></div></header>
     <main class="content" id="view"></main>
+    <footer class="mfoot"><span id="who-m"></span><button type="button" class="link" id="logout-m">Sair</button><button type="button" class="link" data-act="wipe">Apagar todos os meus dados</button></footer>
   </div>
 </div>
 <div id="modal-root"></div>
@@ -585,13 +588,21 @@ function normProj(id,d){
 }
 /* Apaga tudo que está em usuarios/<uid>/ no servidor (o login, que fica no Authentication, não é tocado). */
 async function wipeAll(){
-  let n=0;
+  const limite=(pr,ms,msg)=>Promise.race([pr,new Promise((_,rej)=>setTimeout(()=>rej({code:msg}),ms))]);
+  const alvo=[];
   for(const c of ["projetos","atividades","solicitacoes"]){
-    const snap=await getDocs(collection(fdb,ROOT,S.uid,c));
-    for(let i=0;i<snap.docs.length;i+=400){const bt=writeBatch(fdb);snap.docs.slice(i,i+400).forEach(d=>bt.delete(d.ref));await bt.commit();n+=Math.min(400,snap.docs.length-i)}
+    const ids=new Set(listFor(c).map(x=>x.id));
+    try{const snap=await limite(getDocs(collection(fdb,ROOT,S.uid,c)),15000,"sem resposta do servidor");snap.docs.forEach(d=>ids.add(d.id))}catch(e){if(e&&e.code==="permission-denied")throw e}
+    ids.forEach(id=>alvo.push([c,id]));
   }
-  S.projetos=[];S.ativs=[];S.solic=[];S.lastProj=INTERNO;render();
-  return n;
+  S.apagandoTudo=true;
+  for(let i=0;i<alvo.length;i+=400){const bt=writeBatch(fdb);alvo.slice(i,i+400).forEach(([c,id])=>bt.delete(ref(c,id)));await limite(bt.commit(),20000,"sem resposta do servidor")}
+  S.projetos=[];S.ativs=[];S.solic=[];S.lastProj=INTERNO;S.apagandoTudo=false;render();
+  // confere no servidor se sobrou algo
+  let resto=0;
+  for(const c of ["projetos","atividades","solicitacoes"]){try{const snap=await limite(getDocs(collection(fdb,ROOT,S.uid,c)),15000,"x");resto+=snap.docs.length}catch(e){}}
+  if(resto)throw {code:"ainda restam "+resto+" registros"};
+  return alvo.length;
 }
 function subscribe(){
   unsubs.forEach(u=>u());unsubs=[];
@@ -652,13 +663,14 @@ document.getElementById("lg-new").addEventListener("click",()=>{const em=val("lg
 document.getElementById("lg-reset").addEventListener("click",()=>{const em=val("lg-email");if(!em){lgMsg("Digite seu e-mail acima.");return}
   sendPasswordResetEmail(auth,em).then(()=>lgMsg("Enviamos um link de redefinição para "+em+".",true),e=>lgMsg(authMsg(e)))});
 document.getElementById("logout").addEventListener("click",()=>{unsubs.forEach(u=>u());unsubs=[];signOut(auth)});
+document.getElementById("logout-m").addEventListener("click",()=>{unsubs.forEach(u=>u());unsubs=[];signOut(auth)});
 function showLogin(){S.uid=null;S.mode="auth";document.getElementById("login").hidden=false;document.getElementById("app").hidden=true}
 function showApp(u){
   if(!u||S.uid===u.uid)return;
   try{
     S.uid=u.uid;S.email=u.email;
     document.getElementById("login").hidden=true;document.getElementById("app").hidden=false;
-    document.getElementById("who").textContent=u.email||"";
+    document.getElementById("who").textContent=u.email||"";document.getElementById("who-m").textContent=u.email||"";
     subscribe();render();
   }catch(e){console.error(e);document.getElementById("login").hidden=false;lgMsg("Entrou, mas a agenda não abriu: "+(e&&e.message||e))}
 }
@@ -1163,7 +1175,7 @@ document.addEventListener("click",ev=>{
     case "wipe":openModal({type:"wipe"});break;
     case "wipe-backup":{const blob=new Blob([JSON.stringify({exportadoEm:new Date().toISOString(),conta:S.email,projetos:S.projetos,atividades:S.ativs,solicitacoes:S.solic},null,2)],{type:"application/json"});const u=URL.createObjectURL(blob);const a=document.createElement("a");a.href=u;a.download="minhas-demandas-backup-"+todayISO()+".json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);toast("Cópia baixada");break}
     case "wipe-yes":{if(val("wipe-conf").toUpperCase()!=="APAGAR"){mErr("Digite APAGAR para confirmar.");return}
-      b.disabled=true;b.textContent="Apagando…";wipeAll().then(n=>{closeModal();location.hash="agenda";toast(n+" registros apagados. Seu login continua.")},e=>{b.disabled=false;b.textContent="Apagar tudo";mErr("Não consegui apagar tudo ("+((e&&e.code)||e)+"). Verifique a internet e tente de novo.")});break}
+      b.disabled=true;b.textContent="Apagando…";wipeAll().then(n=>{closeModal();location.hash="agenda";toast(n+" registros apagados. Seu login continua.")},e=>{b.disabled=false;b.textContent="Apagar tudo";mErr("Não consegui apagar tudo ("+((e&&e.code)||e)+"). "+((e&&e.code)==="permission-denied"?"As regras do Firestore estão bloqueando: cole as regras do arquivo firestore.rules e publique.":"Verifique a internet e tente de novo."))});break}
     case "sol-f":S.solicF=b.dataset.f;render();break;
     case "sol-entregue":{const x=clone(S.solic.find(y=>y.id===b.dataset.id));if(!x)return;x.dataEntregue=todayISO();saveDoc("solicitacoes",x);toast("Marcada como entregue hoje");break}
     case "sol-reabrir":{const x=clone(S.solic.find(y=>y.id===b.dataset.id));if(!x)return;x.dataEntregue="";saveDoc("solicitacoes",x);toast("Solicitação reaberta");break}
