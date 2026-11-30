@@ -288,6 +288,8 @@ a.li:hover{background:var(--surface-2)}
 .seg button{border:0;background:var(--surface);padding:6px 12px;font-size:12.5px;font-weight:500;cursor:pointer;color:var(--muted)}
 .seg button.on{background:var(--btn);color:var(--btn-fg)}
 .hint{font-size:12px;color:var(--muted)}
+.wipe-link{background:none;border:0;padding:0;margin-top:10px;color:var(--side-fg);font-size:11px;cursor:pointer;text-decoration:underline;opacity:.75}
+.btn.danger:disabled{opacity:.45;cursor:not-allowed}
 .solform{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1.4fr);gap:8px;padding:14px 18px;border-bottom:1px solid var(--border);background:var(--surface-2);border-radius:12px 12px 0 0;align-items:end}
 .solform>input,.solform>.pp{min-width:0}
 .solform .mini{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--muted)}
@@ -355,7 +357,7 @@ img{max-width:100%}
 <body>
 <div id="login" class="login">
   <form class="box" id="login-form">
-    <div style="display:flex;align-items:center;gap:10px"><div class="brand-mark">JC</div><div><h1>Minhas Demandas</h1><div class="hint">Agenda e timesheet pessoal · v14</div></div></div>
+    <div style="display:flex;align-items:center;gap:10px"><div class="brand-mark">JC</div><div><h1>Minhas Demandas</h1><div class="hint">Agenda e timesheet pessoal · v15</div></div></div>
     <label class="f">E-mail<input type="email" id="lg-email" autocomplete="username" required></label>
     <label class="f">Senha<input type="password" id="lg-pass" autocomplete="current-password" minlength="6" required></label>
     <div class="msg" id="lg-msg" role="status"></div>
@@ -367,7 +369,7 @@ img{max-width:100%}
   <aside class="side">
     <div class="brand"><div class="brand-mark">JC</div><div><div class="brand-name">Minhas Demandas</div><div class="brand-sub">Agenda e timesheet</div></div></div>
     <nav class="nav" id="nav"></nav>
-    <div class="side-foot"><div class="sync" id="sync"><i></i><span>Conectando…</span></div><div class="who"><span id="who"></span><button type="button" id="logout">Sair</button></div></div>
+    <div class="side-foot"><div class="sync" id="sync"><i></i><span>Conectando…</span></div><div class="who"><span id="who"></span><button type="button" id="logout">Sair</button></div><button type="button" class="wipe-link" data-act="wipe">Apagar todos os meus dados</button></div>
   </aside>
   <div class="main">
     <nav class="mnav" id="mnav"></nav>
@@ -379,7 +381,7 @@ img{max-width:100%}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, deleteDoc, onSnapshot, getDocs, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
 // Configuração do Firebase do projeto "minhas-demandas" (não é senha; a proteção vem do login + regras do Firestore).
@@ -580,6 +582,16 @@ function normProj(id,d){
   p.id=id;if(!Array.isArray(p.escopos))p.escopos=[];if(!p.etapas||typeof p.etapas!=="object")p.etapas={};
   if(!Array.isArray(p.statusNotas))p.statusNotas=[];if(!Array.isArray(p.documentos))p.documentos=[];if(!p.paiId)p.paiId="";applyFim(p);
   return p;
+}
+/* Apaga tudo que está em usuarios/<uid>/ no servidor (o login, que fica no Authentication, não é tocado). */
+async function wipeAll(){
+  let n=0;
+  for(const c of ["projetos","atividades","solicitacoes"]){
+    const snap=await getDocs(collection(fdb,ROOT,S.uid,c));
+    for(let i=0;i<snap.docs.length;i+=400){const bt=writeBatch(fdb);snap.docs.slice(i,i+400).forEach(d=>bt.delete(d.ref));await bt.commit();n+=Math.min(400,snap.docs.length-i)}
+  }
+  S.projetos=[];S.ativs=[];S.solic=[];S.lastProj=INTERNO;render();
+  return n;
 }
 function subscribe(){
   unsubs.forEach(u=>u());unsubs=[];
@@ -1015,6 +1027,13 @@ function modalHTML(){
         '<label class="f full">Comecei hoje às <span class="hint">(se esqueceu de clicar em Começar)</span><input type="time" id="m-real" value="'+esc(a.iniciadoEm&&isoDayOf(a.iniciadoEm)===todayISO()?hmOf(a.iniciadoEm):"")+'"></label>')+
       '</div>'+(a.feito?'<p class="hint" style="margin:0">Horários registrados automaticamente. Ajuste só se precisar corrigir.</p>':"")+(a.etapa?'<p class="hint" style="margin:0">Ligada a uma etapa do status do projeto. Excluir esta atividade desmarca a etapa.</p>':"")+'<div id="m-err" class="confirm" hidden></div>';
     foot=(m.confirmDel?'<div class="confirm">Excluir esta atividade'+(a.feito?" e tirar do timesheet":"")+'? <button class="btn danger sm" data-act="m-adel-yes">Excluir</button><button class="btn ghost sm" data-act="m-del-no">Cancelar</button></div>':'<button class="btn danger" data-act="m-del">Excluir</button>')+'<div class="r">'+cancel+'<button class="btn" data-act="m-save-atv">Salvar</button></div>';
+  }else if(m.type==="wipe"){
+    title="Apagar todos os meus dados";
+    body='<p style="margin:0">Isto apaga <b>todos</b> os projetos (inclusive finalizados e subprojetos), atividades, timesheet, solicitações, documentos, status e anotações desta conta. <b>Seu login ('+esc(S.email||"")+') continua funcionando.</b></p>'+
+      '<p class="hint" style="margin:0">Não dá para desfazer. Se quiser guardar uma cópia antes, use o botão abaixo.</p>'+
+      '<div><button class="btn ghost sm" data-act="wipe-backup">Baixar cópia (arquivo .json)</button></div>'+
+      '<label class="f">Para confirmar, digite APAGAR<input type="text" id="wipe-conf" autocomplete="off" autocapitalize="characters"></label><div id="m-err" class="confirm" hidden></div>';
+    foot='<div class="r">'+cancel+'<button class="btn danger" data-act="wipe-yes" id="wipe-yes" disabled>Apagar tudo</button></div>';
   }else if(m.type==="sol"){
     const x=m.data;title="Editar solicitação";
     body=pessoasDatalist()+'<div class="fgrid"><label class="f">Para quem<input type="text" id="m-sp" list="dl-pessoas" value="'+esc(x.pessoa||"")+'"></label><div class="f">Projeto'+pickerHTML("m-spj",x.projetoId||INTERNO)+'</div>'+
@@ -1078,6 +1097,7 @@ document.addEventListener("input",ev=>{
   const t=ev.target;
   if(t.id==="f-q"){S.filter.q=t.value;render()}
   else if(t.id==="m-di"||t.id==="m-df")updDur();
+  else if(t.id==="wipe-conf"){const btn=document.getElementById("wipe-yes");if(btn)btn.disabled=t.value.trim().toUpperCase()!=="APAGAR"}
 });
 document.addEventListener("change",ev=>{
   const t=ev.target;
@@ -1140,6 +1160,10 @@ document.addEventListener("click",ev=>{
       if(c.etapa){const p=clone(projById(c.projetoId));if(p){p.etapas[c.etapa]={feito:false,data:""};saveDoc("projetos",p)}delDoc("atividades",c.id).then(()=>toast("Etapa desmarcada e retirada do timesheet"));return}
       saveDoc("atividades",c).then(()=>toast("Retirado do timesheet"));break}
     case "start":{const a=atvById(b.dataset.id);if(!a)return;const c=clone(a);if(c.iniciadoEm){delete c.iniciadoEm;saveDoc("atividades",c).then(()=>toast("Contagem cancelada"))}else{c.iniciadoEm=new Date().toISOString();saveDoc("atividades",c).then(()=>toast("Começou às "+nowHM()))}break}
+    case "wipe":openModal({type:"wipe"});break;
+    case "wipe-backup":{const blob=new Blob([JSON.stringify({exportadoEm:new Date().toISOString(),conta:S.email,projetos:S.projetos,atividades:S.ativs,solicitacoes:S.solic},null,2)],{type:"application/json"});const u=URL.createObjectURL(blob);const a=document.createElement("a");a.href=u;a.download="minhas-demandas-backup-"+todayISO()+".json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);toast("Cópia baixada");break}
+    case "wipe-yes":{if(val("wipe-conf").toUpperCase()!=="APAGAR"){mErr("Digite APAGAR para confirmar.");return}
+      b.disabled=true;b.textContent="Apagando…";wipeAll().then(n=>{closeModal();location.hash="agenda";toast(n+" registros apagados. Seu login continua.")},e=>{b.disabled=false;b.textContent="Apagar tudo";mErr("Não consegui apagar tudo ("+((e&&e.code)||e)+"). Verifique a internet e tente de novo.")});break}
     case "sol-f":S.solicF=b.dataset.f;render();break;
     case "sol-entregue":{const x=clone(S.solic.find(y=>y.id===b.dataset.id));if(!x)return;x.dataEntregue=todayISO();saveDoc("solicitacoes",x);toast("Marcada como entregue hoje");break}
     case "sol-reabrir":{const x=clone(S.solic.find(y=>y.id===b.dataset.id));if(!x)return;x.dataEntregue="";saveDoc("solicitacoes",x);toast("Solicitação reaberta");break}
